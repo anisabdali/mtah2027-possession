@@ -1,6 +1,6 @@
 """Inspecter un match ouvert DFL (IDSSE) charge depuis data/external : etat du ballon, possession, durees.
-  python src/inspect_open.py 30000     # 30000 premieres images (essai)
-  python src/inspect_open.py           # match entier"""
+  python experiments/inspect_open.py 30000     # 30000 premieres images (essai)
+  python experiments/inspect_open.py           # match entier"""
 import glob
 import os
 import sys

@@ -1,94 +1,96 @@
-\# Anis Team — More than a Hack 2027: possession reconstruction
+# Who has the ball? Frame-by-frame possession from automatic tracking
 
+My entry to **More Than A Hack 2027**, the football data challenge run by Metrica Sports, FC Barcelona
+and Mobile World Capital Barcelona.
 
+From one full LaLiga match (FC Barcelona vs Athletic Club), the task is to label every one of the
+**199,319 video frames** as home possession (`H`), away possession (`A`) or dead ball (`D`). The only
+inputs are automatic, uncorrected tracking and automatic tactical tagging: tracks break, identities
+switch, and **the ball is missing on 41% of graded frames**. Submissions are ranked on `spellF1`,
+which scores whole possessions rather than individual frames.
 
-One label per frame (`H`, `A`, `D`, `X`) for FC Barcelona – Athletic Club, built from the \*\*tactical
+Every label comes from an algorithm. Nothing is annotated by hand, and the public 5-minute ground
+truth was used once as a sanity check, never to choose parameters.
 
-tracking and Smart Tagging only\*\*. Labels come from an algorithm; nothing is annotated by hand. The
+## Approach
 
-public 5-minute ground truth was used only as a sanity check of the pipeline, never to select
+```mermaid
+flowchart LR
+    T[Automatic tracking<br/>players + ball] --> DB[1. Dead-ball detector<br/>logistic model on<br/>collective motion]
+    DFL[(Open DFL matches<br/>tracking degraded<br/>to match ours)] -. trained on .-> DB
+    DB --> LP[Live phases]
+    T --> E1[Nearest player<br/>distance + margin]
+    T --> E2[Team-shape model<br/>self-trained on<br/>pseudo-labels]
+    ST[Smart Tagging] --> E3[Phase priors]
+    LP --> V[2. Viterbi decoder<br/>H / A with a<br/>switching cost]
+    E1 --> V
+    E2 --> V
+    E3 --> V
+    V --> OUT[frame,label CSV]
+```
 
-parameters.
+1. **Dead ball first.** A logistic model reads collective player motion (median and upper speeds, the
+   share of slow players, over left and right time windows) together with ball-visibility signals,
+   and outputs the probability that play is stopped. When play stops, the whole team slows down,
+   so the detector works even while the ball is not tracked. It was trained on two open Bundesliga
+   matches whose tracking I degraded (ball gaps, dropped players) to look like the challenge data.
+   Its weights (18 features plus a bias) are frozen in [`models/dead_detector.json`](models/dead_detector.json).
+2. **Possession inside each live phase.** A two-state Viterbi decoder combines three sources of evidence:
+   - **Nearest player to the ball**, weighted by how reliable that signal is for a given distance and
+     margin between the two teams.
+   - **Collective team shape** (block positions, spreads and velocities). A logistic model is trained
+     per half on automatic pseudo-labels from frames where the ball is clearly at one player's feet,
+     so it can still vote while the ball is invisible.
+   - **Smart Tagging phase priors** (build-up, progression, defending in a given third…).
 
+   A fixed switching cost, set from a prior on mean possession duration, makes the decoder output
+   whole possessions instead of labels that flicker. This is what the `spellF1` metric rewards.
+3. `X` (abstain) is written only outside the graded halves.
 
+## Reproduce
 
-\## Reproduce
+```bash
+python -m pip install -r requirements.txt -r requirements-starter.txt
+# put the organisers' data bundle in data/ (or set MTAH_DATA_DIR); it is not redistributed here
+python src/make_submission.py --out outputs/submission.csv
+python evaluation/validate_submission.py outputs/submission.csv
+```
 
+The pipeline is deterministic. With Python 3.13.9, NumPy 2.5.4 and pandas 3.1.0 the output's SHA-256 is
+`8aef2c5d7c49ef0cb57ef6f4cb575b63fdfd1c9d48da7bd18835645e2f9ea21f` (other versions may change the hash).
+The first run parses the raw tracking (1 to 3 minutes) and caches it in `data/cache/`.
 
+## Repository layout
 
-1\. `python -m pip install -r requirements.txt -r requirements-starter.txt`
+| path | contents |
+|---|---|
+| [`src/make_submission.py`](src/make_submission.py) | the whole pipeline, about 300 lines of NumPy and pandas |
+| [`models/dead_detector.json`](models/dead_detector.json) | frozen dead-ball detector |
+| [`experiments/`](experiments/README.md) | research log: diagnostics, model versions v1 to v5, DFL benchmarks |
+| [`evaluation/`](evaluation) | the organisers' scorer, unchanged |
+| [`starter/`](starter) | the organisers' loaders, baseline and notebooks |
+| [`docs/challenge/`](docs/challenge/README.md) | the organisers' challenge description, rules and data documentation |
 
-2\. Place the organisers' data bundle in `data/` (or set `MTAH\_DATA\_DIR`). It is \*\*not\*\* in this repository.
+## Limitations
 
-3\. `python src/make\_submission.py --out outputs/submission.csv`
+- The dead-ball detector is trained on only two open matches from another league and camera setup.
+- The switching cost is a single global constant, so very short possessions (quick turnovers,
+  one-touch interceptions) tend to be merged into their neighbours.
+- When the ball is missing for a long stretch, possession relies on team shape and tags alone,
+  which react late to turnovers.
+- With more time: a learned sequence model trained on more open matches, and better ball-gap
+  interpolation before decoding.
 
-4\. `python evaluation/validate\_submission.py outputs/submission.csv`
+## External data
 
+The dead-ball detector was trained on two matches (J03WPY, J03WOY) of the open IDSSE dataset
+(CC BY 4.0). They are not redistributed here; retraining is optional and needs them in `data/external/`.
 
+> Bassek, M., Rein, R., Weber, H., & Memmert, D. (2025). An integrated dataset of spatiotemporal and
+> event data in elite soccer. *Scientific Data*, 12(1), 195.
 
-The pipeline is deterministic. Expected SHA-256 of the output (tested on Python 3.13.9 with NumPy 2.5.4 and pandas 3.1.0; other versions may change the hash):
+The match data provided by the organisers is licensed for the competition only and is not in this repository.
 
-`8aef2c5d7c49ef0cb57ef6f4cb575b63fdfd1c9d48da7bd18835645e2f9ea21f`
+## Licence
 
-
-
-\## Method in short
-
-
-
-1\. \*\*Dead ball first.\*\* A logistic model on collective player motion (left/right time windows) and
-
-&#x20;  ball-visibility signals gives the probability that the ball is dead. Its 18 coefficients are frozen in
-
-&#x20;  `models/dead\_detector.json`.
-
-2\. \*\*Possession inside each alive phase.\*\* A two-state (H/A) Viterbi decoder with a fixed switching cost
-
-&#x20;  combines three evidence sources: the nearest player to the ball (weighted by distance and margin
-
-&#x20;  between the teams), a collective team-shape model trained on automatic pseudo-labels from the same
-
-&#x20;  match's tracking, and Smart Tagging phase priors.
-
-3\. `X` is written outside the graded halves only.
-
-
-
-\## External data
-
-
-
-The dead-ball detector was trained on two matches of the open IDSSE dataset (J03WPY, J03WOY; CC BY 4.0),
-
-with the tracking degraded to resemble ours:
-
-
-
-> Bassek, M., Rein, R., Weber, H., \& Memmert, D. (2025). An integrated dataset of spatiotemporal and
-
-> event data in elite soccer. \*Scientific Data\*, 12(1), 195.
-
-
-
-These files are not redistributed here. Retraining is optional and needs them in `data/external/`
-
-(see `experiments/`).
-
-
-
-\## Layout
-
-
-
-\- `src/make\_submission.py` — the whole pipeline
-
-\- `models/dead\_detector.json` — frozen detector coefficients
-
-\- `experiments/` — diagnostics and benchmarks run on the open matches
-
-\- `evaluation/` — the organisers' scorer, unchanged
-
-
-
-Limitations are described in the technical document.
-
+Code: see [LICENSE](LICENSE). The challenge material in `docs/`, `evaluation/` and `starter/` comes from the organisers.

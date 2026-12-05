@@ -1,7 +1,7 @@
 """v3 : tracking (joueur le plus proche + marge) + forme collective + tags.
 Aucune verite terrain. Modele de forme entraine sur pseudo-etiquettes automatiques, par mi-temps.
-  python src/predict_v3.py sweep
-  python src/predict_v3.py write <k> <ks>"""
+  python experiments/predict_v3.py sweep
+  python experiments/predict_v3.py write <k> <ks>"""
 import os
 import sys
 
