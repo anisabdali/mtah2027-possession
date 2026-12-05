@@ -1,6 +1,6 @@
 """Banc d'essai DFL : pipeline v4b sur un match DFL degrade, score avec l'outil officiel.
 Detecteur de ballon mort entraine sur l'AUTRE match. Aucune verite terrain du hackathon.
-  python src/bench_dfl.py J03WOY J03WPY [duree_min_possession_s]"""
+  python experiments/bench_dfl.py J03WOY J03WPY [duree_min_possession_s]"""
 import os
 import sys
 import warnings

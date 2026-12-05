@@ -1,8 +1,8 @@
 """v4 : trois etats (H, A, D). Ballon mort detecte par le mouvement collectif (appris sur les matchs DFL,
 probabilite sauvegardee par dead_transfer.py), possession par tracking + forme + tags.
 Aucune verite terrain du hackathon.
-  python src/predict_v4.py sweep
-  python src/predict_v4.py write <k> <ks> <kd>"""
+  python experiments/predict_v4.py sweep
+  python experiments/predict_v4.py write <k> <ks> <kd>"""
 import os
 import sys
 

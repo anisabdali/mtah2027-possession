@@ -1,7 +1,7 @@
 """v4b : deux etages. 1) ballon mort (detecteur de mouvement collectif, probabilite de dead_transfer.py);
 2) possession H/A decodee separement dans chaque phase vivante. Aucune verite terrain du hackathon.
-  python src/predict_v4b.py sweep
-  python src/predict_v4b.py write <k> <ks>"""
+  python experiments/predict_v4b.py sweep
+  python experiments/predict_v4b.py write <k> <ks>"""
 import os
 import sys
 

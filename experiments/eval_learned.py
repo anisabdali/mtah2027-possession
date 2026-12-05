@@ -2,7 +2,7 @@
 """Compare la geometrie seule a une regression logistique.
 Entrainement : 70 % du match au debut.
 Evaluation : 30 % a la fin, jamais vus pendant l'entrainement.
-Usage : python src/eval_learned.py
+Usage : python experiments/eval_learned.py
 """
 import numpy as np
 from inspect_open import load, dist_m

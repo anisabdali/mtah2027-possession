@@ -1,6 +1,6 @@
-"""Pipeline final : donnees tactiques -> CSV de possession (H, A, D, X).
-Une commande :  python src/make_submission.py [--out chemin.csv]
-Aucune verite terrain n'est utilisee. Entierement deterministe (pas d'aleatoire)."""
+"""Final pipeline: tactical data -> possession CSV (H, A, D, X).
+One command:  python src/make_submission.py [--out path.csv]
+No ground truth is used. Fully deterministic (no randomness)."""
 import argparse
 import hashlib
 import json
@@ -19,15 +19,15 @@ from starter.baseline import team_of_each_track, write_submission  # noqa: E402
 from starter.load_smart_tagging import load as load_tags  # noqa: E402
 
 FPS = 25
-K_TRACK, K_SHAPE, TAG_PER_SECOND = 12.0, 12.0, 1.0      # poids des trois sources de preuves
-SWITCH_COST = float(np.log(14.0 * FPS))                  # changement de possession : ~14 s de duree moyenne
+K_TRACK, K_SHAPE, TAG_PER_SECOND = 12.0, 12.0, 1.0      # weights of the three evidence sources
+SWITCH_COST = float(np.log(14.0 * FPS))                  # possession change: prior mean possession of ~14 s
 LOGIT_CLIP = 3.0
 DEAD_THRESHOLD, MIN_STOP_S, MIN_PLAY_S = 0.5, 3.0, 3.0
 MODEL = os.path.join(ROOT, "models", "dead_detector.json")
-CACHE = os.path.join(ROOT, "data", "cache", "atd.npz")   # derive du tracking : reste dans data/, ignore par Git
+CACHE = os.path.join(ROOT, "data", "cache", "atd.npz")   # derived from tracking: stays in data/, ignored by Git
 HW, VMAX, PITCH_L, PITCH_W = 12, 12.0, 105.0, 68.0
 
-# Tags Smart Tagging : (+1 : le tag Team est le possesseur ; -1 : c'est l'adversaire), fiabilite
+# Smart Tagging codes: (+1: the Team tag is the possessor; -1: it is the opponent), reliability
 TAG_TABLE = {
     "build up": (+1, 0.76), "progression": (+1, 0.70), "attacking transition": (+1, 0.62),
     "ball in final third": (+1, 0.62), "long ball": (+1, 0.62),
@@ -36,7 +36,7 @@ TAG_TABLE = {
 }
 TEAM_CODE = {"barcelona": 0, "atletic club": 1, "athletic club": 1}   # 0 = H, 1 = A
 
-# Accord "joueur le plus proche" / possesseur selon la distance et la marge (tableau de diag_margin.py)
+# Nearest-player / possessor agreement by distance and margin (table from experiments/diag_margin.py)
 DIST_EDGES = [1, 2, 4, 8]
 MARGIN_EDGES = [0.5, 1, 2, 4]
 AGREEMENT = np.array([
@@ -51,7 +51,7 @@ WEIGHT = np.where(AGREEMENT > 0.5, np.log(AGREEMENT / (1 - AGREEMENT)), 0.0)
 
 # ---------------------------------------------------------------- tracking
 def load_tracking():
-    """ball (n,2), players (n,slots,2) en metres (NaN si absent), team (slots,)."""
+    """ball (n,2), players (n,slots,2) in metres (NaN if missing), team (slots,)."""
     if os.path.exists(CACHE):
         z = np.load(CACHE)
         return z["ball"], z["players"], z["team"]
@@ -61,7 +61,7 @@ def load_tracking():
     n = source_frames("tactical", GAME)
     ball = np.full((n, 2), np.nan, np.float32)
     players = np.full((n, len(team), 2), np.nan, np.float32)
-    print("lecture du tracking (1 a 3 minutes, une seule fois)...")
+    print("reading tracking (1 to 3 minutes, first run only)...")
     with open(raw_path) as handle:
         for line in handle:
             parts = line.split(":")
@@ -82,7 +82,7 @@ def load_tracking():
     return ball, players, team
 
 
-# ---------------------------------------------------------------- source 1 : joueur le plus proche
+# ---------------------------------------------------------------- source 1: nearest player
 def track_evidence(ball, players, team):
     n = len(ball)
     d = np.linalg.norm(players - ball[:, None, :], axis=2)
@@ -99,7 +99,7 @@ def track_evidence(ball, players, team):
     return e
 
 
-# ---------------------------------------------------------------- source 2 : forme collective
+# ---------------------------------------------------------------- source 2: collective shape
 def team_stats(players, team, t):
     P = players[:, team == t, :]
     cnt = (~np.isnan(P[:, :, 0])).sum(axis=1)
@@ -139,7 +139,7 @@ def fit_newton(X, y, l2=1.0, iters=25):
 
 
 def shape_evidence(ball, players, team, blocks):
-    """Modele de forme entraine par mi-temps sur des pseudo-etiquettes automatiques (ballon tres proche d'un joueur)."""
+    """Shape model trained per half on automatic pseudo-labels (ball very close to one player)."""
     n = len(ball)
     F = shape_features(players, team)
     feat_ok = ~np.isnan(F).any(axis=1)
@@ -163,7 +163,7 @@ def shape_evidence(ball, players, team, blocks):
     return e
 
 
-# ---------------------------------------------------------------- source 3 : Smart Tagging
+# ---------------------------------------------------------------- source 3: Smart Tagging
 def tag_prior(events, n):
     best_q = np.zeros(n)
     best_p = np.full(n, -1, np.int8)
@@ -186,7 +186,7 @@ def tag_prior(events, n):
     return e
 
 
-# ---------------------------------------------------------------- ballon mort
+# ---------------------------------------------------------------- dead ball
 def roll(a, w, kind):
     s = pd.Series(a)
     mp = max(1, w // 5)
@@ -261,7 +261,7 @@ def dead_mask(ps, blocks, n):
     return out
 
 
-# ---------------------------------------------------------------- decodage de la possession
+# ---------------------------------------------------------------- possession decoding
 def viterbi(e, cost):
     n = len(e)
     e0, e1 = e[:, 0].tolist(), e[:, 1].tolist()
@@ -294,7 +294,7 @@ def decode(e_track, e_shape, e_tag, dead, blocks):
         labels = np.full(b - a + 1, 2, np.int8)               # 2 = D
         edges = np.diff(np.concatenate(([0], (~d).astype(np.int8), [0])))
         for x, y in zip(np.flatnonzero(edges == 1), np.flatnonzero(edges == -1)):
-            labels[x:y] = viterbi(e[a + x:a + y], SWITCH_COST)   # H/A a l'interieur de chaque phase vivante
+            labels[x:y] = viterbi(e[a + x:a + y], SWITCH_COST)   # H/A inside each live phase
         out.append((half, a, b, labels))
     return out
 
@@ -312,14 +312,14 @@ def main():
         e_track = track_evidence(ball, players, team)
         e_shape = shape_evidence(ball, players, team, blocks)
     e_tag = tag_prior(load_tags(), n)
-    labels = np.full(n, "X", dtype="<U1")                    # X en dehors des mi-temps (jamais notees)
+    labels = np.full(n, "X", dtype="<U1")                    # X outside the halves (never graded)
     for _, a, b, path in decode(e_track, e_shape, e_tag, dead, blocks):
         labels[a:b + 1] = np.array(["H", "A", "D"])[path]
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     write_submission(args.out, labels)
     with open(args.out, "rb") as handle:
         digest = hashlib.sha256(handle.read()).hexdigest()
-    print("ecrit : {}\nsha256 : {}".format(args.out, digest))
+    print("written: {}\nsha256: {}".format(args.out, digest))
 
 
 if __name__ == "__main__":

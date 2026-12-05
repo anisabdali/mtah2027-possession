@@ -1,7 +1,7 @@
 """v5 : v4b avec le detecteur de ballon mort v2 (fenetres gauche/droite + signaux du ballon).
 Detecteur entraine sur les DEUX matchs DFL degrades, applique au match du hackathon. Sans verite terrain.
-  python src/predict_v5.py diag
-  python src/predict_v5.py write <k> <ks>"""
+  python experiments/predict_v5.py diag
+  python experiments/predict_v5.py write <k> <ks>"""
 import os
 import json
 import sys

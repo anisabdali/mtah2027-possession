@@ -1,5 +1,5 @@
 """Convertit un match DFL (kloppy) en tableaux numpy en metres, mis en cache. Sans verite terrain du hackathon.
-  python src/dfl_cache.py J03WPY J03WOY"""
+  python experiments/dfl_cache.py J03WPY J03WOY"""
 import os
 import sys
 import time
