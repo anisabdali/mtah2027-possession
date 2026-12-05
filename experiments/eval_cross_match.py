@@ -1,6 +1,6 @@
 
 """Evaluation inter-match : entrainement sur J03WPY, test sur J03WOY.
-Usage : python src/eval_cross_match.py
+Usage : python experiments/eval_cross_match.py
 """
 import numpy as np
 from inspect_open import load, dist_m

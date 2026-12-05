@@ -1,6 +1,6 @@
 """Detecteur de ballon mort v2 : fenetres gauche/droite + signaux du ballon avec indicateur de presence,
 entraine sur donnees DFL degradees (autre match, autre graine). Meme degradation de test que bench_dfl.py.
-  python src/bench_dead2.py J03WOY J03WPY"""
+  python experiments/bench_dead2.py J03WOY J03WPY"""
 import os
 import sys
 import warnings

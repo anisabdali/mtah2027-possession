@@ -181,7 +181,7 @@ use: **hackathon.talentarena@mobileworldcapital.com**.
 ## Licence and citation
 
 The code and documentation in this repository are released under the MIT Licence — see
-[LICENSE](LICENSE). **The match data is not covered by it**: it is separately licensed for this
+[LICENSE](../../LICENSE). **The match data is not covered by it**: it is separately licensed for this
 competition only, under the terms you accept at enrolment.
 
 ```bibtex
