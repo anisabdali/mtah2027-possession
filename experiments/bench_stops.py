@@ -1,6 +1,6 @@
 """Ablation du detecteur de ballon mort : v1, v2 complet, v2 sans signaux du ballon.
 Deux scenarios de degradation du ballon + rappel par duree d'arret. Aucune verite terrain du hackathon.
-  python src/bench_stops.py J03WOY J03WPY"""
+  python experiments/bench_stops.py J03WOY J03WPY"""
 import os
 import sys
 import warnings

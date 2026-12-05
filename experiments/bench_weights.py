@@ -1,6 +1,6 @@
 """Experience : poids de preuve du joueur le plus proche calibres sur la DFL (au lieu des tags).
 Table apprise sur un match DFL degrade, test sur l'autre, D oracle. Ne modifie rien de ce qui est fige.
-  python src/bench_weights.py J03WOY J03WPY      (test, calibration)"""
+  python experiments/bench_weights.py J03WOY J03WPY      (test, calibration)"""
 import os
 import sys
 
