@@ -41,3 +41,4 @@ Code comments and console output in this folder are in French.
 | `bench_weights.py` | Nearest-player weights calibrated on DFL instead of tags. |
 | `eval_nearest.py`, `eval_learned.py`, `eval_confidence.py`, `eval_cross_match.py` | Nearest-player vs learned models, confidence, cross-match generalisation. |
 | `freeze_detector.py` | Trains the final detector and writes `models/dead_detector.json`. |
+| `demo_dfl.py` | Runs the submitted pipeline on one open match (detector retrained on the other) and writes `docs/demo.json` for the project page. |
