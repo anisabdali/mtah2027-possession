@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Who has the ball? Possession from automatic tracking</title>
+<meta name="description" content="How I rebuilt frame-by-frame ball possession for a full LaLiga match from automatic tracking only, at More Than A Hack 2027.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --paper:#EEF1EC; --ink:#14213D; --muted:#4D5A6E; --line:#C9D1C6;
+  --home:#1F4FD6; --away:#D9661A; --dead:#8E8A80; --pitch:#DDE6D8; --mark:#FFFFFF;
+  --head:"Archivo", system-ui, sans-serif; --body:"Source Serif 4", Georgia, serif;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--body);font-size:19px;line-height:1.6}
+a{color:var(--home)}
+a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid var(--away);outline-offset:3px}
+.wrap{max-width:1080px;margin:0 auto;padding:0 24px}
+.prose{max-width:640px}
+h1,h2,h3{font-family:var(--head);font-stretch:75%;font-weight:850;line-height:.95;letter-spacing:-.01em;margin:0}
+h1{font-size:clamp(64px,12vw,148px)}
+h2{font-size:clamp(40px,6vw,68px);margin-bottom:24px}
+h3{font-size:30px;font-stretch:85%;font-weight:750;margin-bottom:8px}
+p{margin:0 0 16px}
+.small{font-family:var(--head);font-size:15px;color:var(--muted);line-height:1.45}
+header.top{display:flex;justify-content:space-between;align-items:center;padding:20px 0;font-family:var(--head);font-size:16px}
+header.top nav{display:flex;gap:20px;flex-wrap:wrap}
+header.top a{color:var(--ink);text-decoration:none}
+header.top a:hover{text-decoration:underline}
+
+/* hero */
+.hero{padding:32px 0 72px}
+.hero-grid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:48px;align-items:end}
+.hero .lede{font-size:22px;margin-top:24px}
+.board{background:var(--pitch);border-radius:14px;padding:14px}
+.board canvas{width:100%;height:auto;display:block;border-radius:6px}
+.readout{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;margin-top:12px;font-family:var(--head);font-size:16px}
+.state{font-family:var(--head);font-weight:800;font-stretch:80%;font-size:22px;min-width:8ch}
+.chip{display:inline-flex;align-items:center;gap:8px}
+.sw{width:12px;height:12px;border-radius:50%;display:inline-block}
+button.btn{font-family:var(--head);font-size:16px;font-weight:650;background:var(--ink);color:var(--paper);border:0;border-radius:999px;padding:10px 18px;min-height:44px;cursor:pointer}
+button.btn.ghost{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 2px var(--ink)}
+
+/* facts */
+.facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;border-top:2px solid var(--ink);border-bottom:2px solid var(--ink)}
+.fact{padding:22px 20px 22px 0}
+.fact + .fact{padding-left:20px;border-left:1px solid var(--line)}
+.fact b{display:block;font-family:var(--head);font-stretch:70%;font-weight:850;font-size:54px;line-height:1}
+.fact span{font-family:var(--head);font-size:16px;color:var(--muted);line-height:1.35;display:block;margin-top:6px}
+
+section{padding:96px 0 0}
+.step{display:grid;grid-template-columns:120px minmax(0,1fr);gap:24px}
+.num{font-family:var(--head);font-stretch:62%;font-weight:900;font-size:120px;line-height:.8;color:transparent;-webkit-text-stroke:2px var(--ink)}
+.panel{background:#fff;border-radius:14px;padding:22px;margin-top:28px}
+.panel canvas{width:100%;display:block}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:10px;font-family:var(--head);font-size:15px;color:var(--muted)}
+
+.clues{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px;margin-top:28px}
+.clue{border-top:6px solid var(--ink);padding-top:14px}
+.clue p{font-size:17px}
+
+.controls{display:flex;flex-wrap:wrap;gap:16px 24px;align-items:center;margin-top:18px;font-family:var(--head);font-size:16px}
+.controls label{display:flex;align-items:center;gap:12px}
+input[type=range]{width:220px;accent-color:var(--ink);min-height:44px}
+.counts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:16px;font-family:var(--head)}
+.counts div{font-size:15px;color:var(--muted)}
+.counts b{display:block;font-size:34px;font-stretch:70%;font-weight:850;color:var(--ink)}
+
+.versions{list-style:none;padding:0;margin:28px 0 0;border-left:2px solid var(--ink)}
+.versions li{position:relative;padding:0 0 22px 28px}
+.versions li::before{content:"";position:absolute;left:-8px;top:8px;width:14px;height:14px;border-radius:50%;background:var(--paper);box-shadow:inset 0 0 0 2px var(--ink)}
+.versions li.final::before{background:var(--ink)}
+.versions b{font-family:var(--head);font-weight:800;font-size:19px}
+.versions p{margin:2px 0 0;font-size:17px}
+
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:40px}
+ul.plain{padding-left:20px;margin:0}
+ul.plain li{margin-bottom:10px}
+pre{background:var(--ink);color:var(--paper);padding:18px 20px;border-radius:10px;overflow-x:auto;font-size:15px;line-height:1.5;margin:0 0 16px}
+footer{padding:96px 0 48px}
+footer .bar{border-top:2px solid var(--ink);padding-top:24px}
+.links{display:flex;gap:12px;flex-wrap:wrap;margin:8px 0 28px}
+.links a{font-family:var(--head);font-weight:650;font-size:16px;text-decoration:none;color:var(--paper);background:var(--ink);border-radius:999px;padding:12px 20px}
+
+@media (max-width:820px){
+  body{font-size:18px}
+  .hero-grid,.two{grid-template-columns:1fr;gap:28px}
+  .facts{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .fact:nth-child(3){padding-left:0;border-left:0}
+  .fact:nth-child(n+3){border-top:1px solid var(--line)}
+  .step{grid-template-columns:1fr;gap:4px}
+  .num{font-size:80px}
+  .clues{grid-template-columns:1fr}
+  header.top nav{display:none}
+  .fact b{font-size:40px}
+  .controls label{flex-wrap:wrap}
+  input[type=range]{width:100%}
+  .counts b{font-size:28px}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="top">
+  <span><b>Anis Abdali</b>, More Than A Hack 2027</span>
+  <nav aria-label="Sections">
+    <a href="#problem">Problem</a><a href="#dead">Dead ball</a><a href="#clues">Clues</a><a href="#decode">Decoding</a><a href="#journey">Journey</a><a href="#limits">Limits</a>
+  </nav>
+</header>
+
+<div class="hero">
+  <div class="hero-grid">
+    <div>
+      <h1>Who has the ball?</h1>
+      <p class="lede">Twenty-five times a second, for a whole LaLiga match, decide which team has the ball, or whether play is stopped. I worked from Metrica Sports' automatic tracking only: dots that move, and a ball that often isn't there.</p>
+    </div>
+    <div>
+      <div class="board">
+        <canvas id="pitch" width="1050" height="680" role="img" aria-label="Replay of 75 seconds of a Bundesliga match from tracking data, players as dots"></canvas>
+        <canvas id="strip" width="1050" height="64" aria-hidden="true" style="margin-top:10px"></canvas>
+      </div>
+      <div class="readout" aria-live="polite">
+        <span class="chip">Truth <b class="state" id="s-truth">-</b></span>
+        <span class="chip">Pipeline <b class="state" id="s-pred">-</b></span>
+        <span class="chip" id="ballchip">Ball tracked</span>
+        <button class="btn ghost" id="playpause" type="button">Pause</button>
+      </div>
+      <p class="small" style="margin-top:8px">75 seconds of a real Bundesliga match (open DFL data), with tracking gaps added to look like the challenge data. Top strip: the truth. Bottom strip: what the pipeline predicted. The ball fades when the tracking loses it.</p>
+    </div>
+  </div>
+</div>
+
+<div class="facts" id="problem">
+  <div class="fact"><b>25</b><span>labels per second, for the full match</span></div>
+  <div class="fact"><b>41%</b><span>of graded frames with no ball position</span></div>
+  <div class="fact"><b>3</b><span>labels: home, away, dead ball</span></div>
+  <div class="fact"><b>0</b><span>hand labels allowed on the match</span></div>
+</div>
+<div class="prose" style="margin-top:28px">
+  <p>Entries were ranked on whole possessions, not single frames. A label that flickers between teams for a second creates two false possessions, so getting the frames mostly right is not enough: the output has to look like football.</p>
+</div>
+
+<section id="dead">
+  <div class="step">
+    <div class="num" aria-hidden="true">1</div>
+    <div>
+      <h2>Find the stoppages first</h2>
+      <div class="prose">
+        <p>When the referee stops play, all 22 players slow down together, whether or not the ball is visible. A logistic model reads that collective slowdown (median and fast-player speeds, the share of players walking, before and after each frame) plus whatever the ball signal still says.</p>
+        <p>The challenge match came with no labels I could train on, so I trained the detector on two open Bundesliga matches and degraded their tracking on purpose (holes in the ball track, dropped players) until it looked like the challenge data.</p>
+      </div>
+      <div class="panel">
+        <canvas id="speed" width="1000" height="260" role="img" aria-label="Median player speed over the first half of a Bundesliga match, with real stoppages shaded and the detector's stoppages below"></canvas>
+        <div class="legend">
+          <span class="chip"><span class="sw" style="background:var(--ink);border-radius:2px;height:3px;width:18px"></span>Median player speed</span>
+          <span class="chip"><span class="sw" style="background:#E6E2D8;border-radius:2px"></span>Play actually stopped</span>
+          <span class="chip"><span class="sw" style="background:var(--dead);border-radius:2px"></span>Stopped, according to the detector</span>
+        </div>
+        <p class="small" style="margin:12px 0 0">First half of an open Bundesliga match. The detector was trained on a different match and never saw this one. It agrees with the official stoppage data on <b id="agree">94%</b> of frames.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="clues">
+  <div class="step">
+    <div class="num" aria-hidden="true">2</div>
+    <div>
+      <h2>Let three weak clues vote</h2>
+      <div class="prose"><p>Inside each phase of play, no single signal is reliable. Three of them vote, and each vote is weighted by how much it can be trusted at that moment.</p></div>
+      <div class="clues">
+        <div class="clue">
+          <h3>Nearest player</h3>
+          <p>Which team is closest to the ball. Its weight depends on the distance and on the gap to the closest opponent: a player alone on the ball counts far more than a 50/50 duel.</p>
+        </div>
+        <div class="clue">
+          <h3>Team shape</h3>
+          <p>The team with the ball spreads out and pushes up. A small model learns these shapes from frames where the owner is obvious, then keeps voting when the ball disappears.</p>
+        </div>
+        <div class="clue">
+          <h3>Tactical tags</h3>
+          <p>Metrica's automatic tagging marks phases such as build-up or defending in the middle third. They are coarse, but they say which team is attacking.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="decode">
+  <div class="step">
+    <div class="num" aria-hidden="true">3</div>
+    <div>
+      <h2>Turn votes into possessions</h2>
+      <div class="prose"><p>Taking the winning vote frame by frame gives labels that flicker. A Viterbi decoder finds the most likely sequence instead, and charges a cost each time possession changes hands. Raise the cost and short false changes disappear; raise it too far and real turnovers vanish too.</p></div>
+      <div class="panel">
+        <canvas id="viterbi" width="1000" height="230" role="img" aria-label="Three possession timelines: the truth, a frame-by-frame vote, and the Viterbi decoding"></canvas>
+        <div class="controls">
+          <label for="cost">Switching cost <input id="cost" type="range" min="0" max="12" step="0.5" value="5"> <b id="costv">5.0</b></label>
+          <button class="btn ghost" id="reroll" type="button">New sequence</button>
+        </div>
+        <div class="counts">
+          <div><b id="c-true">0</b>possessions in the truth</div>
+          <div><b id="c-raw">0</b>with a frame-by-frame vote</div>
+          <div><b id="c-dec">0</b>after decoding</div>
+        </div>
+        <p class="small" style="margin:12px 0 0">Simulated two-minute sequence with noisy clues and 41% of frames carrying no ball signal. The decoder is the same algorithm as in the submission.</p>
+      </div>
+      <div class="panel">
+        <canvas id="real" width="1000" height="160" role="img" aria-label="Possession over ten minutes of a Bundesliga match: truth and pipeline output"></canvas>
+        <div class="legend">
+          <span class="chip"><span class="sw" style="background:var(--home);border-radius:2px"></span>Home</span>
+          <span class="chip"><span class="sw" style="background:var(--away);border-radius:2px"></span>Away</span>
+          <span class="chip"><span class="sw" style="background:var(--dead);border-radius:2px"></span>Dead ball</span>
+        </div>
+        <p class="small" style="margin:12px 0 0">Ten minutes of the same match (10' to 20'), sampled once a second. Over the whole match, during play, the pipeline gives the right team <b id="teamacc">86%</b> of the time. It finds fewer possessions than there really are: very short ones get merged into their neighbours, the main limit listed below.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="journey">
+  <h2>Five versions to get there</h2>
+  <div class="prose"><p>Every change was tested on the open matches or checked against signals in the tracking itself, never tuned on the challenge's answer key.</p></div>
+  <ol class="versions">
+    <li><b>v1, nearest player and Viterbi</b><p>A first two-state decoder on who is closest to the ball.</p></li>
+    <li><b>v2, trust depends on the margin</b><p>A clear winner near the ball counts more than a contested duel.</p></li>
+    <li><b>v3, team shape and tags</b><p>Two clues that keep working when the ball is lost.</p></li>
+    <li><b>v4, a learned dead-ball state</b><p>Stoppages detected from collective motion, trained on open Bundesliga data.</p></li>
+    <li class="final"><b>v5, dead ball first, then possession</b><p>Two stages and a better detector. This is the version submitted.</p></li>
+  </ol>
+</section>
+
+<section id="limits">
+  <div class="two">
+    <div>
+      <h2>Rules I kept</h2>
+      <ul class="plain">
+        <li>Every label comes from code. Nothing on the challenge match was labelled by hand.</li>
+        <li>The public five minutes of answers were used once, to check the pipeline, never to choose parameters.</li>
+        <li>One command rebuilds the exact submitted file, down to its checksum.</li>
+      </ul>
+    </div>
+    <div>
+      <h2>What's left</h2>
+      <ul class="plain">
+        <li>The detector learned from only two matches, from another league and camera setup.</li>
+        <li>A single switching cost merges very quick turnovers into their neighbours.</li>
+        <li>During long ball gaps, shape and tags react late to a change of possession.</li>
+        <li>Next: a sequence model trained on more open matches, and filling ball gaps before decoding.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="bar">
+    <div class="links">
+      <a href="https://github.com/anisabdali/mtah2027-possession">Code on GitHub</a>
+    </div>
+    <p class="small">Reproduce the submission from the organisers' data bundle:</p>
+    <pre><code>pip install -r requirements.txt -r requirements-starter.txt
+python src/make_submission.py --out outputs/submission.csv</code></pre>
+    <p class="small">Unofficial project page. The challenge was organised by Metrica Sports, FC Barcelona and Mobile World Capital Barcelona; the match data stays with them and is not shown here. The dead-ball detector was trained on the open IDSSE dataset (Bassek et al., 2025, Scientific Data, CC BY 4.0). The replay and charts use the open IDSSE match J03WPY; the switching-cost demo is a simulation.</p>
+  </div>
+</footer>
+</div>
+
+<script>
+(function(){
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var C = {home:'#1F4FD6', away:'#D9661A', ink:'#14213D', dead:'#8E8A80', mark:'#FFFFFF', pitch:'#DDE6D8', shade:'#E6E2D8'};
+  function rnd(a,b){return a+Math.random()*(b-a);}
+
+  var LAB = ['Home','Away','Dead ball'], COL = [C.home, C.away, C.dead];
+  var cv = document.getElementById('pitch'), cx = cv.getContext('2d');
+  var st = document.getElementById('strip'), sc = st.getContext('2d');
+  var S = 10;
+  function drawPitch(){
+    cx.fillStyle = C.pitch; cx.fillRect(0,0,cv.width,cv.height);
+    cx.strokeStyle = C.mark; cx.lineWidth = 3;
+    cx.strokeRect(0,0,1050,680);
+    cx.beginPath(); cx.moveTo(525,0); cx.lineTo(525,680); cx.stroke();
+    cx.beginPath(); cx.arc(525,340,91.5,0,Math.PI*2); cx.stroke();
+    cx.strokeRect(0,138,165,404); cx.strokeRect(885,138,165,404);
+    cx.strokeRect(0,248,55,184); cx.strokeRect(995,248,55,184);
+  }
+  function seq(ctx, arr, y, h, W, x0){
+    var n = arr.length, dx = (W-x0)/n;
+    for (var i=0;i<n;i++){ var xa=Math.floor(x0+i*dx), xb=Math.floor(x0+(i+1)*dx); ctx.fillStyle = arr[i]==null?'#fff':COL[arr[i]]; ctx.fillRect(xa,y,Math.max(1,xb-xa+1),h); }
+  }
+  function lerp(a,b,u){ return (a==null||b==null) ? (a==null?b:a) : a+(b-a)*u; }
+  var clip=null, T=0, running=!reduce, last=null;
+  var sT=document.getElementById('s-truth'), sP=document.getElementById('s-pred'), ballEl=document.getElementById('ballchip');
+  function drawClip(){
+    var n = clip.truth.length, f = Math.min(n-1.001, T*clip.fps), i = Math.floor(f), u = f-i, j = Math.min(n-1,i+1);
+    drawPitch();
+    var team = clip.team;
+    for (var k=0;k<team.length;k++){
+      if (team[k]<0) continue;
+      var p=clip.players[i][k], q=clip.players[j][k];
+      if (!p || p[0]==null) continue;
+      var x=lerp(p[0],q&&q[0],u), y=lerp(p[1],q&&q[1],u);
+      cx.beginPath(); cx.arc(x*S,y*S,13,0,Math.PI*2); cx.fillStyle = team[k]===0?C.home:C.away; cx.fill();
+      cx.lineWidth=2.5; cx.strokeStyle='#fff'; cx.stroke();
+    }
+    var b=clip.ball[i], c=clip.ball[j], lost = (b[0]==null);
+    if (!lost){ var bx=lerp(b[0],c[0],u), by=lerp(b[1],c[1],u);
+      cx.beginPath(); cx.arc(bx*S,by*S,8,0,Math.PI*2); cx.fillStyle=C.ink; cx.fill(); cx.lineWidth=2; cx.strokeStyle='#fff'; cx.stroke(); }
+    if (clip.truth[i]===2){ cx.fillStyle='rgba(238,241,236,.35)'; cx.fillRect(0,0,cv.width,cv.height); }
+    sc.clearRect(0,0,st.width,st.height);
+    seq(sc, clip.truth, 0, 26, st.width, 0); seq(sc, clip.pred, 32, 26, st.width, 0);
+    var px = Math.round(f/n*st.width); sc.fillStyle=C.ink; sc.fillRect(px-2,0,4,64);
+    var t1=LAB[clip.truth[i]], t2=LAB[clip.pred[i]];
+    if (sT.textContent!==t1){ sT.textContent=t1; sT.style.color=COL[clip.truth[i]]; }
+    if (sP.textContent!==t2){ sP.textContent=t2; sP.style.color=COL[clip.pred[i]]; }
+    var bt = lost ? 'Ball lost by tracking' : 'Ball tracked'; if (ballEl.textContent!==bt) ballEl.textContent=bt;
+  }
+  var pp = document.getElementById('playpause');
+  pp.textContent = running ? 'Pause' : 'Play';
+  pp.addEventListener('click', function(){ running=!running; pp.textContent = running?'Pause':'Play'; if(running&&clip){last=null;requestAnimationFrame(loop);} });
+  function loop(ts){
+    if (!running) return;
+    if (last===null) last=ts;
+    T += Math.min(0.1,(ts-last)/1000); last=ts;
+    if (T*clip.fps >= clip.truth.length-1) T=0;
+    drawClip(); requestAnimationFrame(loop);
+  }
+
+  var sv = document.getElementById('speed'), sx = sv.getContext('2d');
+  function drawSpeed(tl){
+    var W=sv.width, H=sv.height, pad=34, top=10, ch=H-80, n=tl.speed.length, dx=(W-pad)/n;
+    sx.clearRect(0,0,W,H);
+    for (var i=0;i<n;i++) if (tl.truth[i]===2){ sx.fillStyle=C.shade; sx.fillRect(Math.floor(pad+i*dx),top,Math.ceil(dx)+1,ch); }
+    sx.font='15px Archivo, sans-serif'; sx.fillStyle='#4D5A6E'; sx.strokeStyle='#C9D1C6'; sx.lineWidth=1;
+    [0,2,4].forEach(function(v){ var y=top+ch-v/5*ch; sx.beginPath(); sx.moveTo(pad,y); sx.lineTo(W,y); sx.stroke(); sx.fillText(v+'',8,y+5); });
+    sx.fillText('m/s',2,top+8);
+    sx.strokeStyle=C.ink; sx.lineWidth=1.5; sx.beginPath(); var on=false;
+    for (var j=0;j<n;j++){ var v=tl.speed[j]; if(v==null){on=false;continue;} var x=pad+j*dx, y=top+ch-Math.min(v,5)/5*ch; if(!on){sx.moveTo(x,y);on=true;} else sx.lineTo(x,y); }
+    sx.stroke();
+    for (var k=0;k<n;k++) if (tl.pred[k]===2){ sx.fillStyle=C.dead; sx.fillRect(Math.floor(pad+k*dx),top+ch+12,Math.ceil(dx)+1,16); }
+    sx.fillStyle='#4D5A6E';
+    var mins = Math.round(n/60);
+    for (var m=0;m<=mins;m+=15){ sx.fillText(m+"'", pad+m*60*dx-6, H-8); }
+  }
+  function drawReal(tl){
+    var c=document.getElementById('real'), x=c.getContext('2d'), x0=c.width<700?150:190;
+    x.clearRect(0,0,c.width,c.height); x.fillStyle=C.ink; x.font='600 19px Archivo, sans-serif';
+    var A=600, B=1200;
+    function cnt(a){ var n=1; for (var i=1;i<a.length;i++) if(a[i]!==a[i-1]) n++; return n; }
+    [[tl.truth.slice(A,B),'Truth'],[tl.pred.slice(A,B),'Pipeline']].forEach(function(r,i){ r[2]=cnt(r[0]);
+      var y=10+i*84; seq(x, r[0], y, 56, c.width, x0); x.fillStyle=C.ink; x.fillText(r[1], 0, y+24);
+      x.fillStyle='#4D5A6E'; x.font='15px Archivo, sans-serif'; x.fillText(r[2]+' segments', 0, y+46); x.font='600 19px Archivo, sans-serif';
+    });
+  }
+  var DATA=null;
+  fetch('demo.json').then(function(r){return r.json();}).then(function(d){
+    DATA=d; clip=d.clip;
+    document.getElementById('agree').textContent = Math.round(d.stats.dead_agreement*100)+'%';
+    document.getElementById('teamacc').textContent = Math.round(d.stats.team_acc_live*100)+'%';
+    T = 0; drawClip(); drawSpeed(d.timeline); drawReal(d.timeline);
+    if (running) requestAnimationFrame(loop);
+  }).catch(function(){ document.getElementById('s-truth').textContent='Replay unavailable'; });
+
+  /* ---------- Viterbi demo ---------- */
+  var vv = document.getElementById('viterbi'), vx = vv.getContext('2d');
+  var N = 600, truth, ev;
+  function gen(){
+    truth = new Array(N); ev = new Array(N);
+    var t = Math.random()<0.5?0:1, i = 0;
+    while (i<N){ var len = Math.round(rnd(15,110)); for (var k=0;k<len&&i<N;k++,i++) truth[i]=t; t=1-t; }
+    for (var j=0;j<N;j++){
+      if (Math.random()<0.41){ ev[j]=0; continue; }
+      var s = truth[j]===0 ? 1 : -1;
+      ev[j] = s*rnd(0.2,1.6) + rnd(-1.3,1.3);
+    }
+  }
+  function rawLabels(){ var out=new Array(N), prev=ev[0]>=0?0:1; for (var i=0;i<N;i++){ if(ev[i]!==0) prev = ev[i]>0?0:1; out[i]=prev; } return out; }
+  function viterbi(cost){
+    var s0=ev[0], s1=-ev[0], b0=new Uint8Array(N), b1=new Uint8Array(N);
+    for (var t=1;t<N;t++){
+      var a=s0, b=s1-cost; if (b>a){b0[t]=1;a=b;}
+      var c=s1, d=s0-cost; if (d>c){b1[t]=1;c=d;}
+      s0=a+ev[t]; s1=c-ev[t];
+    }
+    var st = s0>=s1?0:1, path=new Array(N);
+    for (var u=N-1;u>=0;u--){ path[u]=st; if ((st===0?b0:b1)[u]) st=1-st; }
+    return path;
+  }
+  function runs(a){ var n=1; for (var i=1;i<a.length;i++) if(a[i]!==a[i-1]) n++; return n; }
+  function bar(arr, y, h, label){
+    var x0=vv.width<700?150:190, W=vv.width-x0, dx=W/N;
+    for (var i=0;i<N;i++){ var xa=Math.floor(x0+i*dx), xb=Math.floor(x0+(i+1)*dx); vx.fillStyle = arr[i]===0?C.home:C.away; vx.fillRect(xa, y, Math.max(1,xb-xa+1), h); }
+    vx.fillStyle=C.ink; vx.font='600 19px Archivo, sans-serif'; vx.fillText(label, 0, y+h/2+7);
+  }
+  var costEl = document.getElementById('cost'), costV = document.getElementById('costv');
+  function render(){
+    var cost = parseFloat(costEl.value); costV.textContent = cost.toFixed(1);
+    var raw = rawLabels(), dec = viterbi(cost);
+    vx.clearRect(0,0,vv.width,vv.height);
+    bar(truth, 10, 56, 'Truth'); bar(raw, 86, 56, 'Frame-by-frame'); bar(dec, 162, 56, 'Decoded');
+    document.getElementById('c-true').textContent = runs(truth);
+    document.getElementById('c-raw').textContent = runs(raw);
+    document.getElementById('c-dec').textContent = runs(dec);
+  }
+  costEl.addEventListener('input', render);
+  document.getElementById('reroll').addEventListener('click', function(){ gen(); render(); });
+  gen(); render();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function(){ render(); if (DATA){ drawSpeed(DATA.timeline); drawReal(DATA.timeline); } });
+})();
+</script>
+</body>
+</html>
