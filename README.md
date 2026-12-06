@@ -69,6 +69,7 @@ The first run parses the raw tracking (1 to 3 minutes) and caches it in `data/ca
 | [`experiments/`](experiments/README.md) | research log: diagnostics, model versions v1 to v5, DFL benchmarks |
 | [`evaluation/`](evaluation) | the organisers' scorer, unchanged |
 | [`starter/`](starter) | the organisers' loaders, baseline and notebooks |
+| [`docs/index.html`](docs/index.html) | project page: replay and charts on an open Bundesliga match |
 | [`docs/challenge/`](docs/challenge/README.md) | the organisers' challenge description, rules and data documentation |
 
 ## Limitations
