@@ -1,13 +1,27 @@
 # Who has the ball? Frame-by-frame possession from automatic tracking
 
-My entry to **More Than A Hack 2027**, the football data challenge run by Metrica Sports, FC Barcelona
-and Mobile World Capital Barcelona.
+A model that says which team has the ball, 25 times a second, using only automatic player and ball
+tracking, even when the ball itself is not tracked.
 
-From one full LaLiga match (FC Barcelona vs Athletic Club), the task is to label every one of the
-**199,319 video frames** as home possession (`H`), away possession (`A`) or dead ball (`D`). The only
-inputs are automatic, uncorrected tracking and automatic tactical tagging: tracks break, identities
-switch, and **the ball is missing on 41% of graded frames**. Submissions are ranked on `spellF1`,
-which scores whole possessions rather than individual frames.
+**[Live demo: replay and interactive charts](https://anisabdali.github.io/mtah2027-possession/)**
+
+[![Replay of an open Bundesliga match with true and predicted possession](docs/og.png)](https://anisabdali.github.io/mtah2027-possession/)
+
+## Results
+
+- **86% of in-play frames** get the right team on an open Bundesliga match the model never trained on.
+- The stoppage detector, which reads player movement alone, agrees with the official stoppage data
+  on **94% of frames** in the first half of an open match it never saw.
+- A full match (199,319 frames) runs in one command, about 300 lines of NumPy and pandas, with no hand labels.
+
+## The problem
+
+The data is one full LaLiga match (FC Barcelona vs Athletic Club), provided by Metrica Sports for the
+More Than A Hack 2027 data challenge. Every one of the **199,319 video frames** must be labelled home
+possession (`H`), away possession (`A`) or dead ball (`D`). The only inputs are automatic, uncorrected
+tracking and automatic tactical tagging: tracks break, identities switch, and **the ball is missing on
+41% of graded frames**. Results are scored with `spellF1`, which counts whole possessions rather than
+individual frames, so labels that flicker between teams are penalised.
 
 Every label comes from an algorithm. Nothing is annotated by hand, and the public 5-minute ground
 truth was used once as a sanity check, never to choose parameters.
